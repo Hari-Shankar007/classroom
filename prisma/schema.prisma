@@ -1,0 +1,435 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  COACH
+  STUDENT
+  PARENT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum LessonCategory {
+  OPENING
+  MIDDLEGAME
+  ENDGAME
+  TACTICS
+  STRATEGY
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum HomeworkType {
+  WORKSHEET
+  PUZZLE_SET
+  GAME_ANALYSIS
+  PRACTICE_GAME
+  VIDEO_WATCH
+}
+
+enum HomeworkStatus {
+  ASSIGNED
+  SUBMITTED
+  REVIEWED
+  LATE
+}
+
+enum FeeStatus {
+  PAID
+  PARTIAL
+  PENDING
+}
+
+enum NotificationType {
+  HOMEWORK
+  CLASS
+  FEE
+  REPORT
+  ANNOUNCEMENT
+}
+
+model User {
+  id                String          @id @default(cuid())
+  name              String
+  email             String          @unique
+  passwordHash      String
+  role              UserRole
+  phone             String?
+  image             String?
+  isActive          Boolean         @default(true)
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  studentProfile    StudentProfile?
+  parentProfile     ParentProfile?
+  coachProfile      CoachProfile?
+  notifications     Notification[]
+  roomMessages      RoomMessage[]
+}
+
+model StudentProfile {
+  id                String              @id @default(cuid())
+  userId            String              @unique
+  studentCode       String              @unique
+  age               Int?
+  rating            Int                 @default(800)
+  school            String?
+  phone             String?
+  parentName        String?
+  parentPhone       String?
+  joinedAt          DateTime            @default(now())
+  notes             String?
+  archivedAt        DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parentLinks       ParentStudent[]
+  memberships       BatchMembership[]
+  attendance        Attendance[]
+  lessonCompletions LessonCompletion[]
+  homeworkTargets   HomeworkTarget[]
+  submissions       HomeworkSubmission[]
+  reports           StudentReport[]
+  feeRecords        FeeRecord[]
+  games             GameRecord[]
+  puzzleProgress    PuzzleProgress[]
+
+  @@index([studentCode])
+}
+
+model ParentProfile {
+  id                String          @id @default(cuid())
+  userId            String          @unique
+  phone             String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  students          ParentStudent[]
+}
+
+model ParentStudent {
+  parentId          String
+  studentId         String
+  relationship      String          @default("Parent")
+  parent            ParentProfile   @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  student           StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([parentId, studentId])
+}
+
+model CoachProfile {
+  id                String          @id @default(cuid())
+  userId            String          @unique
+  bio               String?
+  fideId            String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  batches           BatchCoach[]
+  lessons           Lesson[]
+  reports           StudentReport[]
+  roomEvents        RoomEvent[]
+}
+
+model Batch {
+  id                String              @id @default(cuid())
+  name              String
+  description       String?
+  level             Difficulty
+  code              String              @unique
+  schedule          String
+  timezone          String              @default("Asia/Kolkata")
+  maxStudents       Int                 @default(20)
+  isActive          Boolean             @default(true)
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  coaches           BatchCoach[]
+  memberships       BatchMembership[]
+  sessions          ClassSession[]
+  lessons           Lesson[]
+  homework          Homework[]
+  rooms             ClassroomRoom[]
+
+  @@index([code])
+}
+
+model BatchCoach {
+  batchId           String
+  coachId           String
+  batch             Batch         @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  coach             CoachProfile  @relation(fields: [coachId], references: [id], onDelete: Cascade)
+
+  @@id([batchId, coachId])
+}
+
+model BatchMembership {
+  id                String          @id @default(cuid())
+  batchId           String
+  studentId         String
+  joinedAt          DateTime        @default(now())
+  isActive          Boolean         @default(true)
+  batch             Batch           @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  student           StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([batchId, studentId])
+}
+
+model ClassSession {
+  id                String          @id @default(cuid())
+  batchId           String
+  title             String
+  startsAt          DateTime
+  endsAt            DateTime
+  meetingLink       String?
+  notes             String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  batch             Batch           @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  attendance        Attendance[]
+}
+
+model Attendance {
+  id                String            @id @default(cuid())
+  sessionId         String
+  studentId         String
+  status            AttendanceStatus
+  markedById        String?
+  remarks           String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  session           ClassSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student           StudentProfile    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, studentId])
+}
+
+model Lesson {
+  id                String             @id @default(cuid())
+  batchId           String?
+  coachId           String
+  title             String
+  description       String
+  category          LessonCategory
+  difficulty        Difficulty
+  fen               String?
+  pgn               String?
+  videoUrl          String?
+  notes             String?
+  publishedAt       DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  batch             Batch?             @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  coach             CoachProfile       @relation(fields: [coachId], references: [id], onDelete: Restrict)
+  attachments       LessonAttachment[]
+  completions       LessonCompletion[]
+}
+
+model LessonAttachment {
+  id                String          @id @default(cuid())
+  lessonId          String
+  fileName          String
+  storageKey        String
+  contentType       String
+  size              Int
+  createdAt         DateTime        @default(now())
+  lesson            Lesson          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+}
+
+model LessonCompletion {
+  lessonId          String
+  studentId         String
+  completedAt       DateTime        @default(now())
+  lesson            Lesson          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student           StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([lessonId, studentId])
+}
+
+model Homework {
+  id                String               @id @default(cuid())
+  batchId           String?
+  title             String
+  description       String
+  type              HomeworkType
+  dueAt             DateTime
+  fen               String?
+  pgn               String?
+  attachmentKey     String?
+  createdById       String
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  batch             Batch?               @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  targets           HomeworkTarget[]
+  submissions       HomeworkSubmission[]
+}
+
+model HomeworkTarget {
+  homeworkId        String
+  studentId         String
+  homework          Homework        @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student           StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([homeworkId, studentId])
+}
+
+model HomeworkSubmission {
+  id                String          @id @default(cuid())
+  homeworkId        String
+  studentId         String
+  status            HomeworkStatus  @default(SUBMITTED)
+  answerText        String?
+  fileKey           String?
+  coachRemarks      String?
+  submittedAt       DateTime        @default(now())
+  reviewedAt        DateTime?
+  homework          Homework        @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student           StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([homeworkId, studentId])
+}
+
+model StudentReport {
+  id                    String          @id @default(cuid())
+  studentId             String
+  coachId               String
+  month                 Int
+  year                  Int
+  rating                Int
+  attendancePercent     Float
+  homeworkPercent       Float
+  worksheetsCompleted   Int             @default(0)
+  tournamentsPlayed     Int             @default(0)
+  strengths             String
+  weakAreas             String
+  coachRemarks          String
+  parentSummary         String
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+  student               StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  coach                 CoachProfile    @relation(fields: [coachId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, month, year])
+}
+
+model FeeRecord {
+  id                String          @id @default(cuid())
+  studentId         String
+  month             Int
+  year              Int
+  amountDue         Decimal         @db.Decimal(10, 2)
+  amountPaid        Decimal         @default(0) @db.Decimal(10, 2)
+  status            FeeStatus       @default(PENDING)
+  dueAt             DateTime
+  reminderSentAt    DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  student           StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  payments          Payment[]
+
+  @@unique([studentId, month, year])
+}
+
+model Payment {
+  id                String      @id @default(cuid())
+  feeRecordId       String
+  amount            Decimal     @db.Decimal(10, 2)
+  method            String
+  reference         String?
+  paidAt            DateTime    @default(now())
+  recordedById      String
+  feeRecord         FeeRecord   @relation(fields: [feeRecordId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id                String            @id @default(cuid())
+  userId            String
+  type              NotificationType
+  title             String
+  body              String
+  href              String?
+  readAt            DateTime?
+  createdAt         DateTime          @default(now())
+  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model ClassroomRoom {
+  id                String        @id @default(cuid())
+  batchId           String
+  code              String        @unique
+  title             String
+  isActive          Boolean       @default(true)
+  chatMuted         Boolean       @default(false)
+  startsAt          DateTime?
+  endedAt           DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  batch             Batch         @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  messages          RoomMessage[]
+  events            RoomEvent[]
+}
+
+model RoomMessage {
+  id                String          @id @default(cuid())
+  roomId            String
+  userId            String
+  body              String
+  createdAt         DateTime        @default(now())
+  room              ClassroomRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RoomEvent {
+  id                String          @id @default(cuid())
+  roomId            String
+  coachId           String?
+  userId            String?
+  type              String
+  payload           Json?
+  createdAt         DateTime        @default(now())
+  room              ClassroomRoom   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  coach             CoachProfile?   @relation(fields: [coachId], references: [id], onDelete: SetNull)
+}
+
+model GameRecord {
+  id                String          @id @default(cuid())
+  studentId         String
+  opponent          String?
+  playedAt          DateTime        @default(now())
+  result            String
+  pgn               String
+  fen               String?
+  coachComments     String?
+  externalUrl       String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  student           StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model PuzzleProgress {
+  id                String          @id @default(cuid())
+  studentId         String
+  puzzleKey         String
+  topic             String
+  attempts          Int             @default(0)
+  solved            Boolean         @default(false)
+  lastTriedAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  student           StudentProfile  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, puzzleKey])
+}
